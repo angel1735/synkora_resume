@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Tldraw, createTLStore, defaultShapeUtils } from 'tldraw';
+import { Tldraw } from 'tldraw';
+import { useSyncDemo } from '@tldraw/sync';
 import { ComponentDetailPanel } from './component-detail-panel';
 import { RiskBadgeOverlay } from './risk-badge-overlay';
 import { CommitCountOverlay } from './commit-count-overlay';
@@ -18,86 +19,34 @@ interface Component {
 }
 
 export function CollaborativeCanvas({ canvasId }: CollaborativeCanvasProps) {
+    // Real-time collaboration via tldraw sync. Callers pass canvasId only.
+    const store = useSyncDemo({ roomId: `canvas-${canvasId}` });
+
     const [mounted, setMounted] = useState(false);
     const [selectedComponentId, setSelectedComponentId] = useState<string | null>(null);
     const [components, setComponents] = useState<Component[]>([]);
-    const [store, setStore] = useState<any>(null);
-    const [isLoading, setIsLoading] = useState(true);
+    const [tldrawTheme, setTldrawTheme] = useState<'light' | 'dark'>('light');
 
-    // Initialize store and load canvas state
     useEffect(() => {
-        async function initializeCanvas() {
-            try {
-                // Load saved canvas state first
-                const response = await fetch(`/api/canvas/${canvasId}`);
-                let initialSnapshot = undefined;
-
-                if (response.ok) {
-                    const data = await response.json();
-                    if (data.state && Object.keys(data.state).length > 0) {
-                        initialSnapshot = data.state;
-                        console.log('Loaded canvas state from database');
-                    }
-                }
-
-                // Create store with initial snapshot if available
-                const newStore = createTLStore({
-                    shapeUtils: defaultShapeUtils,
-                    initialData: initialSnapshot
-                });
-
-                setStore(newStore);
-                setIsLoading(false);
-            } catch (error) {
-                console.error('Error initializing canvas:', error);
-                // Create store anyway even if loading fails
-                const newStore = createTLStore({ shapeUtils: defaultShapeUtils });
-                setStore(newStore);
-                setIsLoading(false);
-            }
-        }
-
-        if (canvasId) {
-            initializeCanvas();
-        }
-    }, [canvasId]);
-
-    // Auto-save canvas state
-    useEffect(() => {
-        if (!store) return;
-
-        let saveTimeout: NodeJS.Timeout;
-
-        const handleChange = () => {
-            // Debounce saves to avoid too many requests
-            clearTimeout(saveTimeout);
-            saveTimeout = setTimeout(async () => {
-                try {
-                    const snapshot = store.getSnapshot();
-                    await fetch(`/api/canvas/${canvasId}`, {
-                        method: 'PUT',
-                        headers: {
-                            'Content-Type': 'application/json',
-                        },
-                        body: JSON.stringify({
-                            state: snapshot,
-                        }),
-                    });
-                    console.log('Canvas auto-saved');
-                } catch (error) {
-                    console.error('Error auto-saving canvas:', error);
-                }
-            }, 2000); // Save 2 seconds after last change
+        const media = window.matchMedia?.('(prefers-color-scheme: dark)');
+        const getTheme = () => {
+            if (document.documentElement.classList.contains('dark')) return 'dark';
+            return media?.matches ? 'dark' : 'light';
         };
 
-        // Listen to store changes
-        const unsubscribe = store.listen(handleChange);
+        setTldrawTheme(getTheme());
+
+        const onMediaChange = (e: MediaQueryListEvent) => setTldrawTheme(e.matches ? 'dark' : 'light');
+        media?.addEventListener?.('change', onMediaChange);
+
+        const observer = new MutationObserver(() => setTldrawTheme(getTheme()));
+        observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
         return () => {
-            clearTimeout(saveTimeout);
-            unsubscribe();
+            media?.removeEventListener?.('change', onMediaChange);
+            observer.disconnect();
         };
-    }, [store, canvasId]);
+    }, []);
 
     useEffect(() => {
         setMounted(true);
@@ -109,7 +58,6 @@ export function CollaborativeCanvas({ canvasId }: CollaborativeCanvasProps) {
                 const response = await fetch(`/api/canvas/${canvasId}/components`);
                 if (response.ok) {
                     const data = await response.json();
-                    // API returns components directly as an array
                     setComponents(data || []);
                 }
             } catch (error) {
@@ -122,7 +70,52 @@ export function CollaborativeCanvas({ canvasId }: CollaborativeCanvasProps) {
         }
     }, [canvasId]);
 
-    if (!mounted || isLoading || !store) {
+    // Persist the synced document to the app API. useSyncDemo may return a
+    // store or a status wrapper, so only subscribe when snapshot APIs exist.
+    useEffect(() => {
+        const tlStore =
+            store && typeof (store as { listen?: unknown }).listen === 'function'
+                ? store
+                : store &&
+                    typeof (store as { store?: { listen?: unknown } }).store?.listen === 'function'
+                  ? (store as { store: typeof store }).store
+                  : null;
+
+        if (!tlStore || typeof (tlStore as { getSnapshot?: unknown }).getSnapshot !== 'function') {
+            return;
+        }
+
+        let saveTimeout: ReturnType<typeof setTimeout>;
+
+        const handleChange = () => {
+            clearTimeout(saveTimeout);
+            saveTimeout = setTimeout(async () => {
+                try {
+                    const snapshot = (tlStore as { getSnapshot: () => unknown }).getSnapshot();
+                    await fetch(`/api/canvas/${canvasId}`, {
+                        method: 'PUT',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({
+                            state: snapshot,
+                        }),
+                    });
+                } catch (error) {
+                    console.error('Error auto-saving canvas:', error);
+                }
+            }, 2000);
+        };
+
+        const unsubscribe = (tlStore as { listen: (cb: () => void) => () => void }).listen(handleChange);
+
+        return () => {
+            clearTimeout(saveTimeout);
+            unsubscribe();
+        };
+    }, [store, canvasId]);
+
+    if (!mounted || !store) {
         return (
             <div className="flex items-center justify-center w-full h-full">
                 <div className="text-center">
@@ -134,7 +127,7 @@ export function CollaborativeCanvas({ canvasId }: CollaborativeCanvasProps) {
     }
 
     return (
-        <div className="relative w-full h-full bg-white">
+        <div className={`relative w-full h-full ${tldrawTheme === 'dark' ? 'bg-neutral-900' : 'bg-white'}`}>
             <div className="absolute top-4 right-4 z-10 bg-green-100 border border-green-400 text-green-800 px-3 py-1 rounded-md text-sm flex items-center gap-2">
                 <div className="w-2 h-2 bg-green-600 rounded-full animate-pulse"></div>
                 Auto-saving enabled
@@ -144,12 +137,10 @@ export function CollaborativeCanvas({ canvasId }: CollaborativeCanvasProps) {
                 licenseKey='tldraw-2026-02-25/WyJDd1FjTzVOWiIsWyIqIl0sMTYsIjIwMjYtMDItMjUiXQ.6SjAGtDmbrZj+mebgzhmbiRN715/aKs0UbEV6KdpgzimEELQQQaQhB4ashVhZ0DxtL2MVfijw6wi5U60u3zQ2A'
             />
 
-            {/* Risk Badge Overlay */}
             {components.length > 0 && (
                 <RiskBadgeOverlay canvasId={canvasId} components={components} />
             )}
 
-            {/* Commit Count Overlay */}
             {components.length > 0 && (
                 <CommitCountOverlay canvasId={canvasId} components={components} />
             )}
