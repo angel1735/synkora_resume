@@ -1,7 +1,7 @@
 "use client";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Activity, ActivityType } from "@prisma/client";
+import type { Activity, ActivityType } from "@prisma/client";
 import {
     CheckCircle2,
     FileText,
@@ -44,7 +44,11 @@ function getActivityIcon(type: ActivityType) {
 }
 
 function getActivityMessage(activity: Activity): string {
-    const data = activity.data as any;
+    const raw = activity.data;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+        return "Activity occurred";
+    }
+    const data = raw as Record<string, string | undefined>;
 
     switch (activity.type) {
         case "TASK_CREATED":

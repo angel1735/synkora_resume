@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { Suspense, useState, useEffect } from "react";
 import { signIn } from "next-auth/react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,14 +11,34 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import DarkVeil from "@/components/home/DarkVeil";
 import { useTheme } from "@/components/providers/theme-provider";
 
-export default function LoginPage() {
+const AUTH_ERROR_MESSAGES: Record<string, string> = {
+    Configuration: "Sign-in is not configured correctly. Please try again later.",
+    OAuthAccountNotLinked: "This email is already linked to another sign-in method. Use the original method to sign in.",
+    OAuthSignin: "Could not start sign-in with that provider. Please try again.",
+    OAuthCallback: "The sign-in provider returned an error. Please try again.",
+    OAuthCreateAccount: "Could not create an account with that provider. Please try again.",
+    Callback: "Something went wrong while completing sign-in. Please try again.",
+    AccessDenied: "Access was denied. You may not have permission to sign in.",
+    CredentialsSignin: "Invalid email or password.",
+    Verification: "The verification link is invalid or has expired.",
+    SessionRequired: "Please sign in to continue.",
+};
+
+function authErrorMessage(code: string | null): string {
+    if (!code) return "";
+    return AUTH_ERROR_MESSAGES[code] ?? "Something went wrong while signing in. Please try again.";
+}
+
+function LoginForm() {
     const router = useRouter();
+    const searchParams = useSearchParams();
     const { theme } = useTheme();
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [error, setError] = useState("");
     const [isLoading, setIsLoading] = useState(false);
     const [isDarkMode, setIsDarkMode] = useState(true);
+    const urlError = searchParams.get("error");
 
     useEffect(() => {
         const checkTheme = () => {
@@ -38,6 +58,13 @@ export default function LoginPage() {
 
         return () => observer.disconnect();
     }, [theme]);
+
+    useEffect(() => {
+        const message = authErrorMessage(urlError);
+        if (message) {
+            setError(message);
+        }
+    }, [urlError]);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -101,7 +128,7 @@ export default function LoginPage() {
                     />
                 )}
             </div>
-            <Card className="w-full max-w-md glass dark:glass relative z-10">
+            <Card className="w-full max-w-md glass dark:glass relative z-10 hover:scale-100">
                 <CardHeader className="space-y-1">
                     <CardTitle className="text-2xl font-bold bg-gradient-to-r from-lime-400 to-green-500 bg-clip-text text-transparent dark:neon-text">
                         Welcome back
@@ -137,7 +164,7 @@ export default function LoginPage() {
                             />
                         </div>
                         {error && (
-                            <div className="text-sm text-red-600 bg-red-50 p-3 rounded-md">
+                            <div className="text-sm text-destructive bg-destructive/10 border border-destructive/30 p-3 rounded-md">
                                 {error}
                             </div>
                         )}
@@ -156,7 +183,7 @@ export default function LoginPage() {
                             <span className="w-full border-t" />
                         </div>
                         <div className="relative flex justify-center text-xs uppercase">
-                            <span className="bg-white px-2 text-muted-foreground">
+                            <span className="bg-card px-2 text-muted-foreground">
                                 Or continue with
                             </span>
                         </div>
@@ -200,5 +227,19 @@ export default function LoginPage() {
                 </CardFooter>
             </Card>
         </div>
+    );
+}
+
+export default function LoginPage() {
+    return (
+        <Suspense
+            fallback={
+                <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-slate-50 to-slate-100 dark:from-gray-950 dark:to-black">
+                    <p className="text-sm text-muted-foreground">Loading...</p>
+                </div>
+            }
+        >
+            <LoginForm />
+        </Suspense>
     );
 }

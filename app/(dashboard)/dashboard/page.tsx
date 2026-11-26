@@ -8,7 +8,8 @@ import { ActivityFeed } from "@/islands/dashboard/activity-feed";
 import { CreateProjectModal } from "@/islands/dashboard/create-project-modal";
 import { ProjectInvitationsList } from "@/components/projects/project-invitations-list";
 import { useEffect, useState } from "react";
-import { Project, Team, Activity } from "@prisma/client";
+import type { Project, Team, Activity } from "@prisma/client";
+import Link from "next/link";
 import { Loader2 } from "lucide-react";
 
 type ProjectWithRelations = Project & {
@@ -32,6 +33,22 @@ type TeamOption = {
     name: string;
 };
 
+async function readJson(response: Response): Promise<unknown> {
+    try {
+        return await response.json();
+    } catch {
+        return null;
+    }
+}
+
+function getActivitiesList(data: unknown): ActivityWithProject[] | null {
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+        return null;
+    }
+    const activities = (data as { activities?: unknown }).activities;
+    return Array.isArray(activities) ? (activities as ActivityWithProject[]) : null;
+}
+
 export default function DashboardPage() {
     const { user, isLoading: authLoading } = useAuth();
     const [projects, setProjects] = useState<ProjectWithRelations[]>([]);
@@ -42,9 +59,12 @@ export default function DashboardPage() {
     const [error, setError] = useState("");
 
     useEffect(() => {
-        if (!authLoading && user) {
-            fetchData();
+        if (authLoading) return;
+        if (!user) {
+            setIsLoadingData(false);
+            return;
         }
+        fetchData();
     }, [authLoading, user]);
 
     const fetchData = async () => {
@@ -56,20 +76,40 @@ export default function DashboardPage() {
                 fetch("/api/teams"),
             ]);
 
+            let nextError = "";
+
             if (projectsRes.ok) {
-                const projectsData = await projectsRes.json();
-                setProjects(projectsData);
+                const projectsData = await readJson(projectsRes);
+                if (Array.isArray(projectsData)) {
+                    setProjects(projectsData as ProjectWithRelations[]);
+                } else {
+                    setProjects([]);
+                    nextError = "Failed to load dashboard data";
+                }
             }
 
             if (activitiesRes.ok) {
-                const activitiesData = await activitiesRes.json();
-                setActivities(activitiesData.activities || []);
+                const activitiesData = await readJson(activitiesRes);
+                const activitiesList = getActivitiesList(activitiesData);
+                if (activitiesList) {
+                    setActivities(activitiesList);
+                } else {
+                    setActivities([]);
+                    nextError = "Failed to load dashboard data";
+                }
             }
 
             if (teamsRes.ok) {
-                const teamsData = await teamsRes.json();
-                setTeams(teamsData.map((t: Team) => ({ id: t.id, name: t.name })));
+                const teamsData = await readJson(teamsRes);
+                if (Array.isArray(teamsData)) {
+                    setTeams((teamsData as Team[]).map((t) => ({ id: t.id, name: t.name })));
+                } else {
+                    setTeams([]);
+                    nextError = "Failed to load dashboard data";
+                }
             }
+
+            setError(nextError);
         } catch (err) {
             console.error("Error fetching data:", err);
             setError("Failed to load dashboard data");
@@ -96,10 +136,23 @@ export default function DashboardPage() {
         setProjects([newProject, ...projects]);
     };
 
-    if (authLoading || isLoadingData) {
+    if (authLoading || (user && isLoadingData)) {
         return (
             <div className="flex min-h-screen items-center justify-center">
                 <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            </div>
+        );
+    }
+
+    if (!user) {
+        return (
+            <div className="flex min-h-[50vh] items-center justify-center p-6">
+                <div className="text-center space-y-3">
+                    <p className="text-muted-foreground">You are signed out.</p>
+                    <Link href="/login" className="text-sm font-medium text-primary hover:underline">
+                        Sign in
+                    </Link>
+                </div>
             </div>
         );
     }
@@ -125,7 +178,7 @@ export default function DashboardPage() {
                 </div>
 
                 {error && (
-                    <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg text-red-600 text-sm">
+                    <div className="mb-6 p-4 bg-destructive/10 border border-destructive/30 rounded-lg text-destructive text-sm">
                         {error}
                     </div>
                 )}
@@ -137,7 +190,7 @@ export default function DashboardPage() {
                         <div>
                             <h2 className="text-lg md:text-xl font-semibold mb-4">Your Projects</h2>
                             {projects.length === 0 ? (
-                                <div className="text-center py-12 bg-white rounded-lg border border-dashed">
+                                <div className="text-center py-12 bg-card rounded-lg border border-dashed">
                                     <p className="text-muted-foreground mb-4">No projects yet</p>
                                     <Button onClick={() => setIsCreateModalOpen(true)}>
                                         Create Your First Project

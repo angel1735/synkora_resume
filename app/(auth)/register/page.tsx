@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { Suspense, useState, useEffect } from "react";
 import { signIn } from "next-auth/react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,9 +22,29 @@ const registerSchema = z.object({
     path: ["confirmPassword"],
 });
 
-export default function RegisterPage() {
+const AUTH_ERROR_MESSAGES: Record<string, string> = {
+    Configuration: "Sign-in is not configured correctly. Please try again later.",
+    OAuthAccountNotLinked: "This email is already linked to another sign-in method. Use the original method to sign in.",
+    OAuthSignin: "Could not start sign-in with that provider. Please try again.",
+    OAuthCallback: "The sign-in provider returned an error. Please try again.",
+    OAuthCreateAccount: "Could not create an account with that provider. Please try again.",
+    Callback: "Something went wrong while completing sign-in. Please try again.",
+    AccessDenied: "Access was denied. You may not have permission to sign in.",
+    CredentialsSignin: "Invalid email or password.",
+    Verification: "The verification link is invalid or has expired.",
+    SessionRequired: "Please sign in to continue.",
+};
+
+function authErrorMessage(code: string | null): string {
+    if (!code) return "";
+    return AUTH_ERROR_MESSAGES[code] ?? "Something went wrong while signing in. Please try again.";
+}
+
+function RegisterForm() {
     const router = useRouter();
+    const searchParams = useSearchParams();
     const { theme } = useTheme();
+    const urlError = searchParams.get("error");
     const [formData, setFormData] = useState({
         name: "",
         email: "",
@@ -53,6 +73,13 @@ export default function RegisterPage() {
         
         return () => observer.disconnect();
     }, [theme]);
+
+    useEffect(() => {
+        const message = authErrorMessage(urlError);
+        if (message) {
+            setErrors((prev) => ({ ...prev, general: message }));
+        }
+    }, [urlError]);
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const { name, value } = e.target;
@@ -89,14 +116,26 @@ export default function RegisterPage() {
                 }),
             });
 
-            const data = await response.json();
+            let data: {
+                error?: string;
+                details?: { path?: (string | number)[]; message?: string }[];
+            } = {};
+            try {
+                data = await response.json();
+            } catch {
+                setErrors({ general: "An error occurred. Please try again." });
+                return;
+            }
 
             if (!response.ok) {
-                if (data.details) {
+                if (Array.isArray(data.details)) {
                     // Zod validation errors
                     const fieldErrors: Record<string, string> = {};
-                    data.details.forEach((error: any) => {
-                        fieldErrors[error.path[0]] = error.message;
+                    data.details.forEach((error) => {
+                        const field = error.path?.[0];
+                        if (field) {
+                            fieldErrors[String(field)] = error.message || "Invalid value";
+                        }
                     });
                     setErrors(fieldErrors);
                 } else {
@@ -172,7 +211,7 @@ export default function RegisterPage() {
                     />
                 )}
             </div>
-            <Card className="w-full max-w-md glass dark:glass relative z-10">
+            <Card className="w-full max-w-md glass dark:glass relative z-10 hover:scale-100">
                 <CardHeader className="space-y-1">
                     <CardTitle className="text-2xl font-bold bg-gradient-to-r from-lime-400 to-green-500 bg-clip-text text-transparent dark:neon-text">
                         Create an account
@@ -196,7 +235,7 @@ export default function RegisterPage() {
                                 disabled={isLoading}
                             />
                             {errors.name && (
-                                <p className="text-sm text-red-600">{errors.name}</p>
+                                <p className="text-sm text-destructive">{errors.name}</p>
                             )}
                         </div>
                         <div className="space-y-2">
@@ -212,7 +251,7 @@ export default function RegisterPage() {
                                 disabled={isLoading}
                             />
                             {errors.email && (
-                                <p className="text-sm text-red-600">{errors.email}</p>
+                                <p className="text-sm text-destructive">{errors.email}</p>
                             )}
                         </div>
                         <div className="space-y-2">
@@ -228,7 +267,7 @@ export default function RegisterPage() {
                                 disabled={isLoading}
                             />
                             {errors.password && (
-                                <p className="text-sm text-red-600">{errors.password}</p>
+                                <p className="text-sm text-destructive">{errors.password}</p>
                             )}
                         </div>
                         <div className="space-y-2">
@@ -244,16 +283,17 @@ export default function RegisterPage() {
                                 disabled={isLoading}
                             />
                             {errors.confirmPassword && (
-                                <p className="text-sm text-red-600">{errors.confirmPassword}</p>
+                                <p className="text-sm text-destructive">{errors.confirmPassword}</p>
                             )}
                         </div>
                         {errors.general && (
-                            <div className="text-sm text-red-600 bg-red-50 p-3 rounded-md">
+                            <div className="text-sm text-destructive bg-destructive/10 border border-destructive/30 p-3 rounded-md">
                                 {errors.general}
                             </div>
                         )}
                         <Button
                             type="submit"
+                            variant="neon"
                             className="w-full"
                             disabled={isLoading}
                         >
@@ -266,7 +306,7 @@ export default function RegisterPage() {
                             <span className="w-full border-t" />
                         </div>
                         <div className="relative flex justify-center text-xs uppercase">
-                            <span className="bg-white px-2 text-muted-foreground">
+                            <span className="bg-card px-2 text-muted-foreground">
                                 Or continue with
                             </span>
                         </div>
@@ -310,5 +350,19 @@ export default function RegisterPage() {
                 </CardFooter>
             </Card>
         </div>
+    );
+}
+
+export default function RegisterPage() {
+    return (
+        <Suspense
+            fallback={
+                <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-slate-50 to-slate-100 dark:from-gray-950 dark:to-black">
+                    <p className="text-sm text-muted-foreground">Loading...</p>
+                </div>
+            }
+        >
+            <RegisterForm />
+        </Suspense>
     );
 }

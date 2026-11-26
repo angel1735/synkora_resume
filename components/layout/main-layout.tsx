@@ -43,7 +43,7 @@ export function MainLayout({ children, user, showSearch = true }: MainLayoutProp
                             transition={{ duration: 0.3, ease: "easeInOut" }}
                             className="fixed inset-y-0 left-0 z-50 w-64 bg-white dark:bg-gray-950 border-r dark:border-gray-800 lg:hidden"
                         >
-                            <Sidebar />
+                            <Sidebar embedded />
                         </motion.aside>
                     </>
                 )}

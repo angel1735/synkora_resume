@@ -82,9 +82,9 @@ export function ProjectCard({ project }: ProjectCardProps) {
                         </div>
                     </CardContent>
                     <CardFooter>
-                        <Link href={`/projects/${project.id}/kanban`} className="w-full">
-                            <Button className="w-full">Open Project</Button>
-                        </Link>
+                        <Button asChild className="w-full">
+                            <Link href={`/projects/${project.id}/kanban`}>Open Project</Link>
+                        </Button>
                     </CardFooter>
                 </Card>
             </motion.div>

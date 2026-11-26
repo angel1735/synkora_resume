@@ -24,15 +24,20 @@ const navigation = [
 
 interface SidebarProps {
     className?: string;
+    /** Render expanded inside the mobile drawer. Desktop sidebar stays hidden below lg. */
+    embedded?: boolean;
 }
 
-export function Sidebar({ className }: SidebarProps) {
+export function Sidebar({ className, embedded = false }: SidebarProps) {
     const pathname = usePathname();
     const [isCollapsed, setIsCollapsed] = useState(false);
     const [isTablet, setIsTablet] = useState(false);
+    const collapsed = embedded ? false : isCollapsed;
 
-    // Detect tablet viewport and auto-collapse
+    // Detect tablet viewport and auto-collapse (desktop sidebar only)
     useEffect(() => {
+        if (embedded) return;
+
         const checkTablet = () => {
             const tablet = window.innerWidth >= 768 && window.innerWidth < 1024;
             setIsTablet(tablet);
@@ -45,21 +50,24 @@ export function Sidebar({ className }: SidebarProps) {
         window.addEventListener('resize', checkTablet);
 
         return () => window.removeEventListener('resize', checkTablet);
-    }, []);
+    }, [embedded]);
 
     return (
         <motion.aside
             initial={false}
-            animate={{ width: isCollapsed ? 80 : 256 }}
+            animate={{ width: embedded ? "100%" : collapsed ? 80 : 256 }}
             transition={{ duration: 0.3, ease: "easeInOut" }}
             className={cn(
-                "hidden lg:flex flex-col bg-white dark:bg-gray-950 border-r dark:border-gray-800 h-screen sticky top-0",
+                "flex flex-col bg-white dark:bg-gray-950",
+                embedded
+                    ? "h-full w-full"
+                    : "hidden lg:flex border-r dark:border-gray-800 h-screen sticky top-0",
                 className
             )}
         >
             {/* Logo */}
             <div className="p-6 border-b dark:border-gray-800 flex items-center justify-between">
-                {!isCollapsed && (
+                {!collapsed && (
                     <motion.div
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
@@ -71,18 +79,20 @@ export function Sidebar({ className }: SidebarProps) {
                         </h1>
                     </motion.div>
                 )}
-                <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setIsCollapsed(!isCollapsed)}
-                    className="h-8 w-8 p-0"
-                >
-                    {isCollapsed ? (
-                        <ChevronRight className="h-4 w-4" />
-                    ) : (
-                        <ChevronLeft className="h-4 w-4" />
-                    )}
-                </Button>
+                {!embedded && (
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setIsCollapsed(!isCollapsed)}
+                        className="h-8 w-8 p-0"
+                    >
+                        {isCollapsed ? (
+                            <ChevronRight className="h-4 w-4" />
+                        ) : (
+                            <ChevronLeft className="h-4 w-4" />
+                        )}
+                    </Button>
+                )}
             </div>
 
             {/* Navigation */}
@@ -97,11 +107,11 @@ export function Sidebar({ className }: SidebarProps) {
                                 variant={isActive ? "secondary" : "ghost"}
                                 className={cn(
                                     "w-full justify-start gap-3 transition-colors",
-                                    isCollapsed && "justify-center"
+                                    collapsed && "justify-center"
                                 )}
                             >
                                 <Icon className="h-5 w-5 flex-shrink-0" />
-                                {!isCollapsed && (
+                                {!collapsed && (
                                     <motion.span
                                         initial={{ opacity: 0 }}
                                         animate={{ opacity: 1 }}
@@ -121,9 +131,9 @@ export function Sidebar({ className }: SidebarProps) {
             <div className="p-4 border-t dark:border-gray-800">
                 <div className={cn(
                     "text-xs text-muted-foreground",
-                    isCollapsed && "text-center"
+                    collapsed && "text-center"
                 )}>
-                    {!isCollapsed ? "© 2024 Synkora" : "©"}
+                    {!collapsed ? "© 2024 Synkora" : "©"}
                 </div>
             </div>
         </motion.aside>

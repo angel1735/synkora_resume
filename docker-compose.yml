@@ -26,7 +26,8 @@ services:
     command: sh -c "npm install && node websocket-server.js"
     environment:
       - PORT=${WS_PORT:-3001}
-      - DATABASE_URL=${DATABASE_URL:-postgres://postgres:postgres@db:5432/appdb}
+      # In-network hostname. Do not interpolate the host .env URL (that one is localhost).
+      - DATABASE_URL=postgres://postgres:postgres@db:5432/appdb
     ports:
       - "${WS_PORT:-3001}:3001"
     depends_on:
@@ -42,7 +43,8 @@ services:
       - /usr/src/app/node_modules
     command: sh -c "npm install && npm run build && npm run start"
     environment:
-      - DATABASE_URL=${DATABASE_URL:-postgres://postgres:postgres@db:5432/appdb}
+      # In-network hostname. Do not interpolate the host .env URL (that one is localhost).
+      - DATABASE_URL=postgres://postgres:postgres@db:5432/appdb
       - NEXT_PUBLIC_WS_URL=${NEXT_PUBLIC_WS_URL:-ws://websocket:3001}
       - NODE_ENV=${NODE_ENV:-production}
       - PORT=${NEXT_PORT:-3000}

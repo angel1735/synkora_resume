@@ -1,7 +1,7 @@
 "use client";
 
 import { useSession } from "next-auth/react";
-import { Role } from "@prisma/client";
+import type { Role } from "@prisma/client";
 
 export function useAuth() {
     const { data: session, status } = useSession();
@@ -35,12 +35,12 @@ export function hasPermission(role: Role, requiredRoles: Role[]): boolean {
  * Check if user can edit (Owner or Editor)
  */
 export function canEdit(role: Role): boolean {
-    return role === Role.OWNER || role === Role.EDITOR;
+    return role === "OWNER" || role === "EDITOR";
 }
 
 /**
  * Check if user is owner
  */
 export function isOwner(role: Role): boolean {
-    return role === Role.OWNER;
+    return role === "OWNER";
 }
